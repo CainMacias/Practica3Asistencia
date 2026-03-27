@@ -20,18 +20,18 @@ namespace Practica3Asistencia
         private void splitContainer1_Panel2_Paint(object sender, PaintEventArgs e) { }
         private void splitContainer1_Panel1_Paint(object sender, PaintEventArgs e) { }
 
-        // ── AL CARGAR EL FORM ────────────────────────────────────────────
+      
         private void Form1_Load(object sender, EventArgs e)
         {
-            dataGridView1.AutoGenerateColumns = false; // ← Solo esta línea
+            //Tuve problemas me creaba columnas extra
+            dataGridView1.AutoGenerateColumns = false; 
             dateTimePicker.Value = DateTime.Today;
             CargarAlumnos();
         }
 
-        // ── CONFIGURAR COLUMNAS DEL GRID ─────────────────────────────────
+      
 
 
-        // ── CARGAR ALUMNOS DEL DÍA ───────────────────────────────────────
         private void CargarAlumnos()
         {
             string fecha = dateTimePicker.Value.ToString("yyyy-MM-dd");
@@ -65,7 +65,7 @@ namespace Practica3Asistencia
             }
         }
 
-        // ── BUSCAR POR MATRÍCULA ─────────────────────────────────────────
+
         private void txtMatricula_TextChanged(object sender, EventArgs e)
         {
             string matricula = txtMatricula.Text.Trim();
@@ -116,7 +116,7 @@ namespace Practica3Asistencia
 
         
 
-        // ── IMPORTAR DESDE EXCEL ─────────────────────────────────────────
+
         private void btnImportar_Click(object sender, EventArgs e)
         {
             string path;
@@ -185,10 +185,7 @@ namespace Practica3Asistencia
             }
         }
 
-        // ── GUARDAR ASISTENCIA ───────────────────────────────────────────
-
-
-        // ── CAMBIAR FECHA ────────────────────────────────────────────────
+      
         private void dateTimePicker_ValueChanged(object sender, EventArgs e)
         {
             CargarAlumnos();
