@@ -23,52 +23,13 @@ namespace Practica3Asistencia
         // ── AL CARGAR EL FORM ────────────────────────────────────────────
         private void Form1_Load(object sender, EventArgs e)
         {
+            dataGridView1.AutoGenerateColumns = false; // ← Solo esta línea
             dateTimePicker.Value = DateTime.Today;
-            ConfigurarDataGridView();
             CargarAlumnos();
         }
 
         // ── CONFIGURAR COLUMNAS DEL GRID ─────────────────────────────────
-        private void ConfigurarDataGridView()
-        {
-            dataGridView1.AutoGenerateColumns = false;
-            dataGridView1.Columns.Clear();
 
-            dataGridView1.Columns.Add(new DataGridViewTextBoxColumn()
-            {
-                HeaderText = "Matrícula",
-                DataPropertyName = "matricula",
-                Width = 100,
-                ReadOnly = true
-            });
-            dataGridView1.Columns.Add(new DataGridViewTextBoxColumn()
-            {
-                HeaderText = "Nombre",
-                DataPropertyName = "nombre",
-                Width = 120,
-                ReadOnly = true
-            });
-            dataGridView1.Columns.Add(new DataGridViewTextBoxColumn()
-            {
-                HeaderText = "Apellido Paterno",
-                DataPropertyName = "apPat",
-                Width = 130,
-                ReadOnly = true
-            });
-            dataGridView1.Columns.Add(new DataGridViewTextBoxColumn()
-            {
-                HeaderText = "Apellido Materno",
-                DataPropertyName = "apMat",
-                Width = 130,
-                ReadOnly = true
-            });
-            dataGridView1.Columns.Add(new DataGridViewCheckBoxColumn()
-            {
-                HeaderText = "Asistencia",
-                DataPropertyName = "asistio",
-                Width = 80
-            });
-        }
 
         // ── CARGAR ALUMNOS DEL DÍA ───────────────────────────────────────
         private void CargarAlumnos()
@@ -105,22 +66,18 @@ namespace Practica3Asistencia
         }
 
         // ── BUSCAR POR MATRÍCULA ─────────────────────────────────────────
-        private void textBox1_KeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.KeyCode == Keys.Enter)
-                BuscarPorMatricula();
-        }
-
-        private void BuscarPorMatricula()
+        private void txtMatricula_TextChanged(object sender, EventArgs e)
         {
             string matricula = txtMatricula.Text.Trim();
-            string fecha = dateTimePicker.Value.ToString("yyyy-MM-dd");
 
+            // Si está vacío muestra todos
             if (string.IsNullOrEmpty(matricula))
             {
                 CargarAlumnos();
                 return;
             }
+
+            string fecha = dateTimePicker.Value.ToString("yyyy-MM-dd");
 
             try
             {
@@ -129,13 +86,13 @@ namespace Practica3Asistencia
                     conn.Open();
 
                     string query = @"
-                        SELECT a.matricula, a.nombre, a.apPat, a.apMat,
-                               IFNULL(ast.asistio, 0) AS asistio
-                        FROM Alumnos a
-                        LEFT JOIN Asistencia ast 
-                               ON a.matricula = ast.matricula 
-                              AND ast.fecha = @fecha
-                        WHERE a.matricula = @matricula";
+                SELECT a.matricula, a.nombre, a.apPat, a.apMat,
+                       IFNULL(ast.asistio, 0) AS asistio
+                FROM Alumnos a
+                LEFT JOIN Asistencia ast 
+                       ON a.matricula = ast.matricula 
+                      AND ast.fecha = @fecha
+                WHERE a.matricula = @matricula";
 
                     MySqlDataAdapter adapter = new MySqlDataAdapter(query, conn);
                     adapter.SelectCommand.Parameters.AddWithValue("@fecha", fecha);
@@ -144,8 +101,9 @@ namespace Practica3Asistencia
                     DataTable dt = new DataTable();
                     adapter.Fill(dt);
 
+                    // Si no encuentra nada muestra todos
                     if (dt.Rows.Count == 0)
-                        MessageBox.Show("No se encontró la matrícula: " + matricula);
+                        CargarAlumnos();
                     else
                         dataGridView1.DataSource = dt;
                 }
@@ -155,6 +113,8 @@ namespace Practica3Asistencia
                 MessageBox.Show("Error en búsqueda: " + ex.Message);
             }
         }
+
+        
 
         // ── IMPORTAR DESDE EXCEL ─────────────────────────────────────────
         private void btnImportar_Click(object sender, EventArgs e)
@@ -226,16 +186,33 @@ namespace Practica3Asistencia
         }
 
         // ── GUARDAR ASISTENCIA ───────────────────────────────────────────
-        private void btnGuardar_Click(object sender, EventArgs e)
-        {
-            string fecha = dateTimePicker.Value.ToString("yyyy-MM-dd");
-            DataTable dt = (DataTable)dataGridView1.DataSource;
 
-            if (dt == null || dt.Rows.Count == 0)
-            {
-                MessageBox.Show("No hay datos para guardar.");
-                return;
-            }
+
+        // ── CAMBIAR FECHA ────────────────────────────────────────────────
+        private void dateTimePicker_ValueChanged(object sender, EventArgs e)
+        {
+            CargarAlumnos();
+        }
+
+        private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        {
+
+        }
+
+        private void dataGridView1_CellValueChanged(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+            if (dataGridView1.Columns[e.ColumnIndex].DataPropertyName != "asistio") return;
+
+            dataGridView1.EndEdit();
+            DataTable dt = dataGridView1.DataSource as DataTable;
+            if (dt == null) return;
+
+            string fecha = dateTimePicker.Value.ToString("yyyy-MM-dd");
+            string matricula = dt.Rows[e.RowIndex]["matricula"].ToString();
+            bool asistio = false;
+            if (dt.Rows[e.RowIndex]["asistio"] != DBNull.Value)
+                asistio = Convert.ToBoolean(dt.Rows[e.RowIndex]["asistio"]);
 
             try
             {
@@ -243,40 +220,31 @@ namespace Practica3Asistencia
                 {
                     conn.Open();
 
-                    foreach (DataRow row in dt.Rows)
+                    string checkQuery = "SELECT COUNT(*) FROM Asistencia WHERE matricula = @matricula AND fecha = @fecha";
+                    MySqlCommand checkCmd = new MySqlCommand(checkQuery, conn);
+                    checkCmd.Parameters.AddWithValue("@matricula", matricula);
+                    checkCmd.Parameters.AddWithValue("@fecha", fecha);
+                    int existe = Convert.ToInt32(checkCmd.ExecuteScalar());
+
+                    if (existe > 0)
                     {
-                        string matricula = row["matricula"].ToString();
-                        bool asistio = Convert.ToBoolean(row["asistio"]);
-
-                        string checkQuery = "SELECT COUNT(*) FROM Asistencia WHERE matricula = @matricula AND fecha = @fecha";
-                        MySqlCommand checkCmd = new MySqlCommand(checkQuery, conn);
-                        checkCmd.Parameters.AddWithValue("@matricula", matricula);
-                        checkCmd.Parameters.AddWithValue("@fecha", fecha);
-                        int existe = Convert.ToInt32(checkCmd.ExecuteScalar());
-
-                        if (existe > 0)
-                        {
-                            string updateQuery = "UPDATE Asistencia SET asistio = @asistio WHERE matricula = @matricula AND fecha = @fecha";
-                            MySqlCommand updateCmd = new MySqlCommand(updateQuery, conn);
-                            updateCmd.Parameters.AddWithValue("@asistio", asistio ? 1 : 0);
-                            updateCmd.Parameters.AddWithValue("@matricula", matricula);
-                            updateCmd.Parameters.AddWithValue("@fecha", fecha);
-                            updateCmd.ExecuteNonQuery();
-                        }
-                        else
-                        {
-                            string insertQuery = "INSERT INTO Asistencia (matricula, fecha, asistio) VALUES (@matricula, @fecha, @asistio)";
-                            MySqlCommand insertCmd = new MySqlCommand(insertQuery, conn);
-                            insertCmd.Parameters.AddWithValue("@matricula", matricula);
-                            insertCmd.Parameters.AddWithValue("@fecha", fecha);
-                            insertCmd.Parameters.AddWithValue("@asistio", asistio ? 1 : 0);
-                            insertCmd.ExecuteNonQuery();
-                        }
+                        string updateQuery = "UPDATE Asistencia SET asistio = @asistio WHERE matricula = @matricula AND fecha = @fecha";
+                        MySqlCommand updateCmd = new MySqlCommand(updateQuery, conn);
+                        updateCmd.Parameters.AddWithValue("@asistio", asistio ? 1 : 0);
+                        updateCmd.Parameters.AddWithValue("@matricula", matricula);
+                        updateCmd.Parameters.AddWithValue("@fecha", fecha);
+                        updateCmd.ExecuteNonQuery();
+                    }
+                    else
+                    {
+                        string insertQuery = "INSERT INTO Asistencia (matricula, fecha, asistio) VALUES (@matricula, @fecha, @asistio)";
+                        MySqlCommand insertCmd = new MySqlCommand(insertQuery, conn);
+                        insertCmd.Parameters.AddWithValue("@matricula", matricula);
+                        insertCmd.Parameters.AddWithValue("@fecha", fecha);
+                        insertCmd.Parameters.AddWithValue("@asistio", asistio ? 1 : 0);
+                        insertCmd.ExecuteNonQuery();
                     }
                 }
-
-                MessageBox.Show("✅ Asistencia guardada correctamente.");
-                CargarAlumnos();
             }
             catch (Exception ex)
             {
@@ -284,10 +252,6 @@ namespace Practica3Asistencia
             }
         }
 
-        // ── CAMBIAR FECHA ────────────────────────────────────────────────
-        private void dateTimePicker_ValueChanged(object sender, EventArgs e)
-        {
-            CargarAlumnos();
-        }
+
     }
 }
